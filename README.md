@@ -40,6 +40,11 @@ Then run `bundle install`, or install it directly:
 gem install texel
 ```
 
+Release artifacts include precompiled gems for x86-64 and ARM64 Linux,
+Intel and Apple Silicon macOS, and 64-bit UCRT Windows. Each platform gem
+contains extensions for Ruby 3.2, 3.3, 3.4, and 4.0, selected automatically at
+load time. RubyGems falls back to the source gem on other platforms.
+
 ## Loading and saving
 
 Texel accepts a path, a readable IO, or an encoded binary String. The format is
@@ -194,6 +199,10 @@ available:
 ```sh
 bundle exec rake fixtures
 ```
+
+The `Native gems` GitHub Actions workflow compiles and tests all supported Ruby
+and platform combinations. Tag builds collect the five platform gems and the
+source gem into a single workflow artifact for release.
 
 ## License
 

@@ -41,10 +41,10 @@ module Texel
 
       private
 
-      def call_bridge(method, *)
+      def call_bridge(method, *arguments)
         raise OperationError, native_unavailable_message unless available?
 
-        NativeBridge.public_send(method, *)
+        NativeBridge.public_send(method, *arguments)
       rescue RuntimeError => e
         raise OperationError, e.message
       end
@@ -64,16 +64,26 @@ module Texel
     end
 
     unless ENV["TEXEL_DISABLE_NATIVE"] == "1"
-      begin
-        require "texel/texel_native"
-        @available = true
-      rescue LoadError => installed_error
+      load_errors = []
+      ruby_abi = RUBY_VERSION.split(".").first(2).join(".")
+
+      ["texel/#{ruby_abi}/texel_native", "texel/texel_native"].each do |extension|
+        begin
+          require extension
+          @available = true
+          break
+        rescue LoadError => error
+          load_errors << error
+        end
+      end
+
+      unless @available
         begin
           require_relative "../../ext/texel/texel_native"
           @available = true
         rescue LoadError => development_error
           @load_error = development_error
-          @load_error.set_backtrace(installed_error.backtrace)
+          @load_error.set_backtrace(load_errors.first&.backtrace || development_error.backtrace)
         end
       end
     end

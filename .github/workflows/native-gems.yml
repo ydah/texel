@@ -1,0 +1,132 @@
+name: Native gems
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: ${{ matrix.target.platform }} / Ruby ${{ matrix.ruby }}
+    runs-on: ${{ matrix.target.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ['3.2', '3.3', '3.4', '4.0.0']
+        target:
+          - platform: x86_64-linux-gnu
+            runner: ubuntu-24.04
+          - platform: aarch64-linux-gnu
+            runner: ubuntu-24.04-arm
+          - platform: arm64-darwin
+            runner: macos-15
+          - platform: x86_64-darwin
+            runner: macos-15-intel
+          - platform: x64-mingw-ucrt
+            runner: windows-2025
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - name: Compile and test
+        run: bundle exec rake
+      - name: Stage native extension
+        run: ruby script/stage_native_extension.rb native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.target.platform }}-${{ matrix.ruby }}
+          path: native
+          if-no-files-found: error
+
+  package:
+    name: Package ${{ matrix.platform }}
+    needs: compile
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x86_64-linux-gnu
+            runner: ubuntu-24.04
+          - platform: aarch64-linux-gnu
+            runner: ubuntu-24.04-arm
+          - platform: arm64-darwin
+            runner: macos-15
+          - platform: x86_64-darwin
+            runner: macos-15-intel
+          - platform: x64-mingw-ucrt
+            runner: windows-2025
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-${{ matrix.platform }}-*
+          path: native
+          merge-multiple: true
+      - name: Build platform gem
+        run: ruby script/build_native_gem.rb --platform ${{ matrix.platform }} --native-dir native --output pkg
+      - name: Verify platform gem
+        run: ruby script/verify_gem.rb pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gem-${{ matrix.platform }}
+          path: pkg/*.gem
+          if-no-files-found: error
+
+  source:
+    name: Package source gem
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0.0'
+          bundler-cache: true
+      - name: Build source gem
+        run: |
+          mkdir -p pkg
+          gem build texel.gemspec
+          mv texel-*.gem pkg/
+      - name: Verify source gem
+        run: ruby script/verify_gem.rb pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gem-ruby
+          path: pkg/*.gem
+          if-no-files-found: error
+
+  collect:
+    name: Collect release artifacts
+    needs: [package, source]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gem-*
+          path: pkg
+          merge-multiple: true
+      - name: Check artifact set
+        run: |
+          ruby -e 'gems = Dir["pkg/*.gem"]; abort "expected 6 gems, found #{gems.length}" unless gems.length == 6'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: texel-gems
+          path: pkg/*.gem
+          if-no-files-found: error

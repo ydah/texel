@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "base64"
-
 RSpec.describe "stb native codec" do
   before do
     skip "native extension is unavailable" unless Texel::Native.available?
@@ -34,9 +32,9 @@ RSpec.describe "stb native codec" do
   end
 
   it "decodes an independently produced PNG with known pixels" do
-    encoded = Base64.decode64(
+    encoded =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-    )
+        .unpack1("m0")
 
     expect(Texel.info(encoded)).to eq(Texel::Info.new(width: 1, height: 1, channels: 2, format: :png))
     expect(Texel.load(encoded).pixel(0, 0)).to eq([0, 255])

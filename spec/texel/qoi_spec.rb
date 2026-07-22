@@ -30,11 +30,14 @@ RSpec.describe Texel::Codecs::Qoi do
   end
 
   it "round-trips RGB and RGBA pixels losslessly" do
-    encoded = described_class.encode(image, :qoi)
-    decoded = described_class.decode(encoded)
+    [3, 4].each do |channels|
+      source = image.convert(channels: channels)
+      encoded = described_class.encode(source, :qoi)
+      decoded = described_class.decode(encoded)
 
-    expect(decoded.data).to eq(image.data)
-    expect(decoded.channels).to eq(4)
+      expect(decoded.data).to eq(source.data)
+      expect(decoded.channels).to eq(channels)
+    end
   end
 
   it "preserves the linear color-space tag" do

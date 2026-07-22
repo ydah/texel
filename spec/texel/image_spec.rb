@@ -67,6 +67,19 @@ RSpec.describe Texel::Image do
     expect(linear.to_srgb.pixel(0, 0)).to eq([128, 128, 128, 64])
   end
 
+  it "keeps the complete u8 sRGB lookup table within the specified error" do
+    encoded = (0..255).to_a
+    value = image(width: 256, height: 1, channels: 1, data: encoded.pack("C*"))
+    actual = value.to_linear.data.unpack("e*")
+    expected = encoded.map do |byte|
+      channel = byte / 255.0
+      channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055)**2.4
+    end
+
+    expect(actual.zip(expected).map { |left, right| (left - right).abs }.max).to be < 1e-6
+    expect(value.to_linear.to_srgb.data.bytes).to eq(encoded)
+  end
+
   it "premultiplies and unpremultiplies color channels" do
     value = image(width: 1, height: 1, data: [200, 100, 50, 128].pack("C*"))
     premultiplied = value.premultiply

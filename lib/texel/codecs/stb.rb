@@ -74,6 +74,9 @@ module Texel
           end
 
           prepared = image.convert(dtype: :u8)
+          if format == :bmp && prepared.channels == 2
+            return prepared.convert(channels: 4)
+          end
           return prepared unless format == :jpg && [2, 4].include?(prepared.channels)
 
           prepared.convert(channels: prepared.channels == 2 ? 1 : 3)

@@ -23,11 +23,30 @@ RSpec.describe "stb native codec" do
     )
   end
 
-  %i[png bmp tga].each do |format|
-    it "round-trips #{format.to_s.upcase} losslessly" do
-      decoded = Texel.load(Texel.encode(rgba, format), channels: 4)
+  def patterned_image(channels)
+    values = Array.new(7 * 5 * channels) { |index| ((index * 47) + 11) & 0xff }
+    Texel::Image.new(
+      width: 7,
+      height: 5,
+      channels: channels,
+      dtype: :u8,
+      color_space: :srgb,
+      data: values.pack("C*")
+    )
+  end
 
-      expect(decoded.data).to eq(rgba.data)
+  {
+    png: [1, 2, 3, 4],
+    bmp: [1, 2, 3, 4],
+    tga: [1, 2, 3, 4]
+  }.each do |format, channel_counts|
+    channel_counts.each do |channels|
+      it "round-trips #{format.to_s.upcase} with #{channels} channels" do
+        source = patterned_image(channels)
+        decoded = Texel.load(Texel.encode(source, format), channels: channels)
+
+        expect(decoded.data).to eq(source.data)
+      end
     end
   end
 
@@ -88,6 +107,20 @@ RSpec.describe "stb native codec" do
     end
   end
 
+  it "round-trips grayscale HDR pixels" do
+    image = Texel::Image.new(
+      width: 4,
+      height: 1,
+      channels: 1,
+      dtype: :f32,
+      color_space: :linear,
+      data: [0.25, 0.5, 1.0, 2.0].pack("e*")
+    )
+
+    decoded = Texel.load(Texel.encode(image, :hdr), channels: 1)
+    expect(decoded.data.unpack("e*")).to eq(image.data.unpack("e*"))
+  end
+
   it "resizes u8, u16, and f32 constant images without changing their values" do
     values = {
       u8: [127].pack("C"),
@@ -115,6 +148,27 @@ RSpec.describe "stb native codec" do
       resized = rgba.resize(5, 3, filter: filter)
       expect([resized.width, resized.height, resized.channels]).to eq([5, 3, 4])
     end
+  end
+
+  it "preserves average luminance within one percent while downsampling" do
+    width = 63
+    height = 47
+    values = height.times.flat_map do |y|
+      width.times.map { |x| (x.to_f / (width - 1) * 0.6) + (y.to_f / (height - 1) * 0.4) }
+    end
+    image = Texel::Image.new(
+      width: width,
+      height: height,
+      channels: 1,
+      dtype: :f32,
+      color_space: :linear,
+      data: values.pack("e*")
+    )
+
+    resized_values = image.resize(17, 13, filter: :lanczos).data.unpack("e*")
+    relative_error = (resized_values.sum.fdiv(resized_values.length) - values.sum.fdiv(values.length)).abs /
+      values.sum.fdiv(values.length)
+    expect(relative_error).to be < 0.01
   end
 
   it "resizes u16 sRGB data in linear space" do

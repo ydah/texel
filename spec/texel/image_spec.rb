@@ -27,6 +27,14 @@ RSpec.describe Texel::Image do
       .to raise_error(Texel::FormatError, /expected 6 bytes/)
   end
 
+  it "rejects unknown duplicate tags and keeps premultiplied boolean" do
+    value = image
+
+    expect { value.dup_with(typo: :srgb) }.to raise_error(ArgumentError, /typo/)
+    value.premultiplied = "yes"
+    expect(value.premultiplied).to be(true)
+  end
+
   it "returns individual pixels with bounds checks" do
     expect(image.pixel(1, 0)).to eq([0, 255, 0, 128])
     expect { image.pixel(2, 0) }.to raise_error(IndexError)
@@ -79,5 +87,17 @@ RSpec.describe Texel::Image do
     value = image(width: 4, height: 2, data: ([255, 0, 0, 255] * 8).pack("C*"))
 
     expect(value.mipmaps.map { |level| [level.width, level.height] }).to eq([[4, 2], [2, 1], [1, 1]])
+  end
+
+  it "generates sRGB mipmaps in linear space unless fast mode is requested" do
+    value = image(
+      width: 2,
+      height: 1,
+      channels: 1,
+      data: [0, 255].pack("C*")
+    )
+
+    expect(value.mipmaps.last.pixel(0, 0).first).to be_within(1).of(188)
+    expect(value.mipmaps(fast: true).last.pixel(0, 0).first).to be_within(1).of(128)
   end
 end

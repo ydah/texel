@@ -10,4 +10,6 @@ abort "texel requires a C99 compiler" unless try_compile(<<~C)
   int main(void) { uint32_t value = 0; return (int)value; }
 C
 
+have_library("m", "sinf")
+
 create_makefile("texel/texel_native")

@@ -67,6 +67,11 @@ RSpec.describe "stb native codec" do
     expect(psnr).to be > 40
   end
 
+  it "validates JPEG quality at the public boundary" do
+    expect { Texel.encode(rgba, :jpg, quality: 101) }
+      .to raise_error(Texel::FormatError, /between 1 and 100/)
+  end
+
   it "round-trips linear HDR pixels" do
     image = Texel::Image.new(
       width: 2,
@@ -112,6 +117,19 @@ RSpec.describe "stb native codec" do
       resized = rgba.resize(5, 3, filter: filter)
       expect([resized.width, resized.height, resized.channels]).to eq([5, 3, 4])
     end
+  end
+
+  it "resizes u16 sRGB data in linear space" do
+    image = Texel::Image.new(
+      width: 2,
+      height: 1,
+      channels: 1,
+      dtype: :u16,
+      color_space: :srgb,
+      data: [0, 65_535].pack("S<*")
+    )
+
+    expect(image.resize(1, 1, filter: :box).pixel(0, 0).first).to be_within(8).of(48_192)
   end
 
   it "wraps invalid native data in a decode error" do

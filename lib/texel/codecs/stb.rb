@@ -41,6 +41,7 @@ module Texel
 
         def encode(image, format, quality: 90, **)
           format = :jpg if format == :jpeg
+          validate_quality!(quality) if format == :jpg
           prepared = prepare_for_encoding(image, format)
           Native.encode(
             prepared.data, format, prepared.width, prepared.height, prepared.channels,
@@ -76,6 +77,12 @@ module Texel
           return prepared unless format == :jpg && [2, 4].include?(prepared.channels)
 
           prepared.convert(channels: prepared.channels == 2 ? 1 : 3)
+        end
+
+        def validate_quality!(quality)
+          return if quality.is_a?(Integer) && quality.between?(1, 100)
+
+          raise FormatError, "JPEG quality must be an integer between 1 and 100"
         end
       end
     end

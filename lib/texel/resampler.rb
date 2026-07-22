@@ -8,6 +8,12 @@ module Texel
     module_function
 
     def resize(image, width, height, filter:, edge:)
+      if encoded_srgb_requires_linear_path?(image)
+        linear = ColorTransform.linearize(image)
+        resized = resize(linear, width, height, filter: filter, edge: edge)
+        return ColorTransform.delinearize(resized, dtype: image.dtype)
+      end
+
       if Native.available?
         data = Native.resize(
           image.data, image.width, image.height, width, height, image.channels, image.dtype,
@@ -20,6 +26,11 @@ module Texel
     rescue Native::OperationError => e
       raise FormatError, "resize failed: #{e.message}"
     end
+
+    def encoded_srgb_requires_linear_path?(image)
+      image.color_space == :srgb && (image.dtype != :u8 || !Native.available?)
+    end
+    private_class_method :encoded_srgb_requires_linear_path?
 
     def resize_in_ruby(image, target_width, target_height)
       source = PixelData.unpack(image.data, image.dtype)

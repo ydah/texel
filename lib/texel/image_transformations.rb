@@ -62,7 +62,11 @@ module Texel
     def next_mipmap(source, fast:)
       target_width = [source.width / 2, 1].max
       target_height = [source.height / 2, 1].max
-      return source.resize(target_width, target_height, filter: :box) if fast || source.color_space != :srgb
+      if fast && source.color_space == :srgb
+        encoded = source.dup_with(color_space: :unknown).resize(target_width, target_height, filter: :box)
+        return encoded.dup_with(color_space: :srgb)
+      end
+      return source.resize(target_width, target_height, filter: :box) if source.color_space != :srgb
 
       linear = source.to_linear.resize(target_width, target_height, filter: :box)
       ColorTransform.delinearize(linear, dtype: source.dtype)

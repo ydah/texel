@@ -4,9 +4,9 @@ module Texel
   class Image
     DTYPE_SIZES = { u8: 1, u16: 2, f32: 4 }.freeze
     COLOR_SPACES = %i[srgb linear unknown].freeze
+    DUPLICABLE_TAGS = %i[width height channels dtype color_space premultiplied].freeze
 
-    attr_reader :width, :height, :channels, :dtype, :color_space, :data
-    attr_accessor :premultiplied
+    attr_reader :width, :height, :channels, :dtype, :color_space, :data, :premultiplied
 
     def initialize(width:, height:, channels:, dtype:, color_space:, data:, premultiplied: false)
       validate_dimensions!(width, height)
@@ -43,6 +43,9 @@ module Texel
     end
 
     def dup_with(data: nil, **tags)
+      unknown_tags = tags.keys - DUPLICABLE_TAGS
+      raise ArgumentError, "unknown image tags: #{unknown_tags.join(", ")}" unless unknown_tags.empty?
+
       self.class.new(
         width: tags.fetch(:width, width),
         height: tags.fetch(:height, height),
@@ -56,6 +59,10 @@ module Texel
 
     def premultiplied?
       premultiplied
+    end
+
+    def premultiplied=(value)
+      @premultiplied = !!value
     end
 
     private

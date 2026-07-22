@@ -101,6 +101,11 @@ image.row_bytes
 image.pixel(0, 0)    # debug-oriented Array access
 ```
 
+Frozen binary input is adopted directly; mutable input is copied once to keep
+the container immutable. Native resize and f32-to-f16 conversion write into
+Ruby-owned buffers directly. stb decode and encode require one ownership copy
+because stb allocates their result buffers itself.
+
 Construct images directly with packed data when needed:
 
 ```ruby

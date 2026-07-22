@@ -40,7 +40,9 @@ module Texel
       raise FormatError, "expected a Texel::Image" unless image.is_a?(Image)
 
       normalized = normalize_format(format)
-      Registry.codec_for!(normalized, operation: :encode).encode(image, normalized, **options).b.freeze
+      encoded = String(Registry.codec_for!(normalized, operation: :encode).encode(image, normalized, **options))
+      encoded = encoded.dup.force_encoding(Encoding::BINARY) unless encoded.encoding == Encoding::BINARY
+      encoded.freeze
     end
 
     def save(image, destination, format: nil, **options)

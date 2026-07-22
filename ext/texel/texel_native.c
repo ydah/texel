@@ -10,6 +10,8 @@
 #include "shim.h"
 
 #define TX_GVL_PIXEL_THRESHOLD 1000000
+/* Larger than the embedded String capacity of every supported Ruby. */
+#define TX_GVL_OUTPUT_THRESHOLD 128
 
 typedef struct {
     const void *input;
@@ -191,9 +193,11 @@ tx_rb_decode(VALUE self, VALUE input, VALUE requested_channels_value, VALUE dtyp
     output_channels = args.requested_channels == 0 ? args.source_channels : args.requested_channels;
     output_length = tx_checked_image_size(args.width, args.height, output_channels,
                                           tx_component_size(args.dtype));
+    /* stb owns this allocation, so copy it once into Ruby-managed storage. */
     output = rb_str_new((const char *)args.pixels, (long)output_length);
     tx_free(args.pixels);
     rb_enc_associate_index(output, rb_ascii8bit_encindex());
+    rb_obj_freeze(output);
     RB_GC_GUARD(input);
     return output;
 }
@@ -286,6 +290,7 @@ tx_rb_encode(VALUE self, VALUE input, VALUE format_value, VALUE width_value, VAL
     output = rb_str_new((const char *)buffer.data, (long)buffer.length);
     free(buffer.data);
     rb_enc_associate_index(output, rb_ascii8bit_encindex());
+    rb_obj_freeze(output);
     RB_GC_GUARD(input);
     return output;
 }
@@ -310,7 +315,6 @@ tx_rb_resize(VALUE self, VALUE input, VALUE source_width_value, VALUE source_hei
     tx_resize_args args;
     size_t input_length;
     size_t output_length;
-    void *destination;
     VALUE output;
     (void)self;
 
@@ -335,25 +339,22 @@ tx_rb_resize(VALUE self, VALUE input, VALUE source_width_value, VALUE source_hei
     if ((size_t)RSTRING_LEN(input) != input_length) {
         rb_raise(rb_eArgError, "pixel data length does not match image dimensions");
     }
-    destination = malloc(output_length);
-    if (destination == NULL) {
-        rb_memerror();
-    }
-    args.destination = destination;
+    output = rb_str_new(NULL, (long)output_length);
+    args.destination = RSTRING_PTR(output);
 
-    if ((size_t)args.source_width * (size_t)args.source_height >= TX_GVL_PIXEL_THRESHOLD) {
+    if ((size_t)args.source_width * (size_t)args.source_height >= TX_GVL_PIXEL_THRESHOLD &&
+        output_length >= TX_GVL_OUTPUT_THRESHOLD) {
         rb_thread_call_without_gvl(tx_resize_without_gvl, &args, NULL, NULL);
     } else {
         tx_resize_without_gvl(&args);
     }
     if (!args.result) {
-        free(destination);
         rb_raise(rb_eRuntimeError, "pixel resize failed");
     }
-    output = rb_str_new((const char *)destination, (long)output_length);
-    free(destination);
     rb_enc_associate_index(output, rb_ascii8bit_encindex());
+    rb_obj_freeze(output);
     RB_GC_GUARD(input);
+    RB_GC_GUARD(output);
     return output;
 }
 
@@ -371,7 +372,6 @@ tx_rb_pack_f16(VALUE self, VALUE input)
     tx_f16_args args;
     long input_length;
     size_t output_length;
-    void *destination;
     VALUE output;
     (void)self;
 
@@ -383,21 +383,18 @@ tx_rb_pack_f16(VALUE self, VALUE input)
     args.source = RSTRING_PTR(input);
     args.count = (size_t)input_length / sizeof(float);
     output_length = args.count * sizeof(uint16_t);
-    destination = malloc(output_length == 0 ? 1 : output_length);
-    if (destination == NULL) {
-        rb_memerror();
-    }
-    args.destination = (uint16_t *)destination;
+    output = rb_str_new(NULL, (long)output_length);
+    args.destination = (uint16_t *)RSTRING_PTR(output);
 
     if (args.count >= TX_GVL_PIXEL_THRESHOLD) {
         rb_thread_call_without_gvl(tx_f16_without_gvl, &args, NULL, NULL);
     } else {
         tx_f16_without_gvl(&args);
     }
-    output = rb_str_new((const char *)destination, (long)output_length);
-    free(destination);
     rb_enc_associate_index(output, rb_ascii8bit_encindex());
+    rb_obj_freeze(output);
     RB_GC_GUARD(input);
+    RB_GC_GUARD(output);
     return output;
 }
 

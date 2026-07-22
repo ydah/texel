@@ -19,7 +19,12 @@ module Texel
       @channels = channels
       @dtype = dtype
       @color_space = color_space
-      @data = String(data).b.dup.freeze
+      source = String(data)
+      @data = if source.encoding == Encoding::BINARY && source.frozen?
+                source
+              else
+                source.dup.force_encoding(Encoding::BINARY).freeze
+              end
       @premultiplied = !!premultiplied
       validate_data_size!
     end

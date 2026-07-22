@@ -22,6 +22,8 @@ RSpec.describe Texel do
   it "loads binary strings and readable IO objects" do
     encoded = described_class.encode(image, :qoi)
 
+    expect(encoded).to be_frozen
+    expect(encoded.encoding).to eq(Encoding::BINARY)
     expect(described_class.load(encoded).data).to eq(image.data)
     expect(described_class.load(StringIO.new(encoded)).data).to eq(image.data)
   end

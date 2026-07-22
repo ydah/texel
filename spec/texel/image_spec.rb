@@ -27,6 +27,12 @@ RSpec.describe Texel::Image do
       .to raise_error(Texel::FormatError, /expected 6 bytes/)
   end
 
+  it "reuses immutable binary pixel storage" do
+    source = "\0\0\0".b.freeze
+
+    expect(image(width: 1, height: 1, channels: 3, data: source).data).to equal(source)
+  end
+
   it "rejects unknown duplicate tags and keeps premultiplied boolean" do
     value = image
 

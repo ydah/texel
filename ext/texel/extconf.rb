@@ -1,5 +1,18 @@
 # frozen_string_literal: true
 
+if ENV["TEXEL_DISABLE_NATIVE"] == "1"
+  File.write(
+    "Makefile",
+    <<~MAKEFILE
+      .PHONY: all install clean
+      all:
+      install:
+      clean:
+    MAKEFILE
+  )
+  exit
+end
+
 require "mkmf"
 
 $CFLAGS = "#{$CFLAGS} -std=c99 -Wall -Wextra"

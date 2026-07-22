@@ -14,8 +14,17 @@ Its job is the path from encoded image bytes to tightly packed texture data.
 - A C99 compiler when installing the source gem
 - No runtime gem or system image-library dependencies
 
-The stb headers are included in the gem. QOI remains usable without a compiler
-by setting `TEXEL_DISABLE_NATIVE=1`.
+The stb headers are included in the gem. QOI remains usable when a compiler is
+unavailable by setting `TEXEL_DISABLE_NATIVE=1` while installing and running:
+
+```sh
+TEXEL_DISABLE_NATIVE=1 gem install texel
+TEXEL_DISABLE_NATIVE=1 ruby your_qoi_program.rb
+```
+
+This source-gem fallback still requires the platform's `make` command because
+RubyGems invokes it for every declared extension. Precompiled platform gems do
+not require a compiler or `make`.
 
 ## Installation
 

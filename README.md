@@ -1,5 +1,7 @@
 # Texel
 
+[![Gem Version](https://badge.fury.io/rb/texel.svg)](https://badge.fury.io/rb/texel) [![Ruby](https://github.com/ydah/texel/actions/workflows/main.yml/badge.svg)](https://github.com/ydah/texel/actions/workflows/main.yml)
+
 Texel is a texture-oriented image I/O library for Ruby. It combines a small C
 extension built from vendored stb headers with a pure Ruby QOI codec, an
 immutable pixel container, color and channel conversion, mipmap generation,

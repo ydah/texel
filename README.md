@@ -1,39 +1,192 @@
 # Texel
 
-TODO: Delete this and the text below, and describe your gem
+Texel is a texture-oriented image I/O library for Ruby. It combines a small C
+extension built from vendored stb headers with a pure Ruby QOI codec, an
+immutable pixel container, color and channel conversion, mipmap generation,
+and WebGPU/OpenGL upload helpers.
 
-Welcome to your new gem! In this directory, you'll find the files you need to be able to package up your Ruby library into a gem. Put your Ruby code in the file `lib/texel`. To experiment with that code, run `bin/console` for an interactive prompt.
+Texel intentionally does not provide drawing, compositing, or image filters.
+Its job is the path from encoded image bytes to tightly packed texture data.
+
+## Requirements
+
+- Ruby 3.2 or newer
+- A C99 compiler when installing the source gem
+- No runtime gem or system image-library dependencies
+
+The stb headers are included in the gem. QOI remains usable without a compiler
+by setting `TEXEL_DISABLE_NATIVE=1`.
 
 ## Installation
 
-TODO: Replace `UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG` with your gem name right after releasing it to RubyGems.org. Please do not do it earlier due to security reasons. Alternatively, replace this section with instructions to install your gem from git if you don't plan to release to RubyGems.org.
+Add Texel to your bundle:
 
-Install the gem and add to the application's Gemfile by executing:
-
-```bash
-bundle add UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG
+```ruby
+gem "texel", "~> 0.1"
 ```
 
-If bundler is not being used to manage dependencies, install the gem by executing:
+Then run `bundle install`, or install it directly:
 
-```bash
-gem install UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG
+```sh
+gem install texel
 ```
 
-## Usage
+## Loading and saving
 
-TODO: Write usage instructions here
+Texel accepts a path, a readable IO, or an encoded binary String. The format is
+detected from magic bytes, with the file extension used for TGA as a fallback.
+
+```ruby
+require "texel"
+
+image = Texel.load("albedo.png")
+rgba = Texel.load("albedo.jpg", channels: 4)
+floats = Texel.load(File.binread("albedo.png"), dtype: :f32)
+normal = Texel.load("normal.png", color_space: :linear)
+
+metadata = Texel.info("albedo.png")
+# => #<data Texel::Info width=... height=... channels=... format=:png>
+
+Texel.save(rgba, "output.png")
+Texel.save(rgba, "output.jpg", quality: 90)
+encoded = Texel.encode(rgba, :qoi)
+```
+
+`Texel.load_all(paths, threads: 4)` decodes a collection concurrently while
+preserving input order. Native decode and resize operations of at least one
+megapixel release the GVL.
+
+### Formats
+
+| Format | Decode | Encode | Notes |
+|---|---:|---:|---|
+| PNG | yes | yes | u8 and u16 decode |
+| JPEG | yes | yes | `quality:` controls encoding |
+| BMP | yes | yes | lossless |
+| TGA | yes | yes | lossless |
+| GIF | yes | no | first frame only |
+| PSD | yes | no | composite image |
+| HDR/RGBE | yes | yes | defaults to f32/linear |
+| QOI | yes | yes | pure Ruby |
+
+KTX2, EXR, and WebP signatures are recognized. Until their extension gems are
+loaded, Texel raises `Texel::MissingCodecError` with the required gem name.
+
+## Image data
+
+`Texel::Image` stores frozen, tightly packed, top-left-origin pixel data:
+
+```ruby
+image.width          # Integer
+image.height         # Integer
+image.channels       # 1..4
+image.dtype          # :u8, :u16, or :f32
+image.color_space    # :srgb, :linear, or :unknown
+image.data           # frozen ASCII-8BIT String
+image.row_bytes
+image.pixel(0, 0)    # debug-oriented Array access
+```
+
+Construct images directly with packed data when needed:
+
+```ruby
+image = Texel::Image.new(
+  width: 1,
+  height: 1,
+  channels: 4,
+  dtype: :f32,
+  color_space: :linear,
+  data: [1.0, 0.5, 0.25, 1.0].pack("e*")
+)
+```
+
+The constructor checks dimensions, tags, and the exact data size. Transforming
+methods return new images:
+
+```ruby
+image.flip_y
+image.convert(channels: 4, dtype: :f32)
+image.resize(512, 512, filter: :mitchell)
+image.resize_to_fit(1024)
+image.to_linear
+image.to_srgb
+image.premultiply
+image.unpremultiply
+image.mipmaps
+```
+
+Resize filters are `:box`, `:triangle`, `:cubic`, `:mitchell`, and `:lanczos`.
+sRGB mipmaps are resized in linear space by default; use `mipmaps(fast: true)`
+to resize encoded sRGB values directly.
+
+## WebGPU upload
+
+The optional helper targets the keyword API used by `webgpu-ruby` and handles
+format inference, mip generation, f32-to-f16 conversion, and 256-byte row
+alignment:
+
+```ruby
+require "texel/wgpu"
+
+texture = Texel::WGPU.upload(
+  image,
+  device: device,
+  queue: queue,
+  label: "albedo"
+)
+```
+
+Supported inferred layouts are u8 R/RG/RGBA and f32 R/RG/RGBA. WebGPU has no
+three-channel texture format, so RGB input raises `Texel::FormatError`; convert
+it explicitly with `image.convert(channels: 4)`. `Texel::WGPU.pad_rows` is also
+available when only transfer-buffer preparation is needed.
+
+## OpenGL upload metadata
+
+`texel/gl` returns the internal format, external format, and component type
+without loading an OpenGL binding:
+
+```ruby
+require "texel/gl"
+
+Texel::GL.format(image)
+# => #<data Texel::GL::Format
+#      internal_format=:srgb8_alpha8 format=:rgba type=:unsigned_byte>
+```
+
+## Errors
+
+All library errors inherit from `Texel::Error`:
+
+- `Texel::DecodeError`
+- `Texel::EncodeError`
+- `Texel::FormatError`
+- `Texel::MissingCodecError`
 
 ## Development
 
-After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake spec` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
+Install development dependencies and run the complete suite:
 
-To install this gem onto your local machine, run `bundle exec rake install`. To release a new version, update the version number in `version.rb`, and then run `bundle exec rake release`, which will create a git tag for the version, push git commits and the created tag, and push the `.gem` file to [rubygems.org](https://rubygems.org).
+```sh
+bundle install
+bundle exec rake spec
+```
 
-## Contributing
+`rake spec` builds the native extension first. The pure Ruby fallback can be
+checked independently:
 
-Bug reports and pull requests are welcome on GitHub at https://github.com/[USERNAME]/texel.
+```sh
+TEXEL_DISABLE_NATIVE=1 bundle exec rspec
+```
+
+The committed minimal image corpus can be regenerated when ImageMagick is
+available:
+
+```sh
+bundle exec rake fixtures
+```
 
 ## License
 
-The gem is available as open source under the terms of the [MIT License](https://opensource.org/licenses/MIT).
+Texel is available under the MIT License. The vendored stb headers retain their
+upstream Public Domain/MIT dual-license notices.

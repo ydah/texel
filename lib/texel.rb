@@ -138,7 +138,16 @@ module Texel
   Registry.register(:jpg, magic: "\xff\xd8\xff".b, codec: Codecs::Stb, extensions: %w[jpg jpeg])
   Registry.register(:gif, magic: ["GIF87a".b, "GIF89a".b], codec: Codecs::Stb)
   Registry.register(:bmp, magic: "BM".b, codec: Codecs::Stb)
-  Registry.register(:tga, magic: nil, codec: Codecs::Stb)
+  Registry.register(
+    :tga,
+    magic: lambda do |bytes|
+      bytes.bytesize >= 18 && [0, 1].include?(bytes.getbyte(1)) &&
+        [1, 2, 3, 9, 10, 11].include?(bytes.getbyte(2)) &&
+        [8, 15, 16, 24, 32].include?(bytes.getbyte(16)) &&
+        bytes.byteslice(12, 4).unpack("S<2").all?(&:positive?)
+    end,
+    codec: Codecs::Stb
+  )
   Registry.register(:hdr, magic: ["#?RADIANCE".b, "#?RGBE".b], codec: Codecs::Stb)
   Registry.register(:psd, magic: "8BPS".b, codec: Codecs::Stb)
   Registry.register(:qoi, magic: "qoif".b, codec: Codecs::Qoi)

@@ -11,3 +11,9 @@
 .rspec_status
 Gemfile.lock
 *.gem
+*.bundle
+*.dSYM/
+*.o
+*.so
+/ext/texel/Makefile
+/ext/texel/mkmf.log

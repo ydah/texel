@@ -7,6 +7,7 @@ module Texel
       END_MARKER = "\0\0\0\0\0\0\0\1".b
       HEADER_SIZE = 14
       INDEX_SIZE = 64
+      MAX_PIXELS = 1 << 28
 
       class << self
         def can_decode?(format)
@@ -61,6 +62,7 @@ module Texel
           width, height = bytes.byteslice(4, 8).unpack("N2")
           channels, color_space = bytes.byteslice(12, 2).unpack("C2")
           raise DecodeError, "QOI dimensions must be positive" unless width.positive? && height.positive?
+          raise DecodeError, "QOI dimensions are too large" if width * height > MAX_PIXELS
           raise DecodeError, "QOI channels must be 3 or 4" unless [3, 4].include?(channels)
           raise DecodeError, "invalid QOI color space tag" unless [0, 1].include?(color_space)
 

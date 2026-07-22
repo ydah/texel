@@ -1,0 +1,115 @@
+# frozen_string_literal: true
+
+require "base64"
+
+RSpec.describe "stb native codec" do
+  before do
+    skip "native extension is unavailable" unless Texel::Native.available?
+  end
+
+  let(:rgba) do
+    pixels = Array.new(8 * 8 * 4)
+    8.times do |y|
+      8.times do |x|
+        offset = ((y * 8) + x) * 4
+        pixels[offset, 4] = [x * 32, y * 32, (x + y) * 16, 255]
+      end
+    end
+    Texel::Image.new(
+      width: 8,
+      height: 8,
+      channels: 4,
+      dtype: :u8,
+      color_space: :srgb,
+      data: pixels.pack("C*")
+    )
+  end
+
+  %i[png bmp tga].each do |format|
+    it "round-trips #{format.to_s.upcase} losslessly" do
+      decoded = Texel.load(Texel.encode(rgba, format), channels: 4)
+
+      expect(decoded.data).to eq(rgba.data)
+    end
+  end
+
+  it "decodes an independently produced PNG with known pixels" do
+    encoded = Base64.decode64(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    )
+
+    expect(Texel.info(encoded)).to eq(Texel::Info.new(width: 1, height: 1, channels: 2, format: :png))
+    expect(Texel.load(encoded).pixel(0, 0)).to eq([0, 255])
+  end
+
+  it "decodes LDR data to normalized f32 without changing its sRGB encoding" do
+    value = Texel::Image.new(
+      width: 1,
+      height: 1,
+      channels: 1,
+      dtype: :u8,
+      color_space: :srgb,
+      data: [128].pack("C")
+    )
+
+    decoded = Texel.load(Texel.encode(value, :png), dtype: :f32)
+    expect(decoded.pixel(0, 0).first).to be_within(1e-6).of(128.0 / 255)
+    expect(decoded.color_space).to eq(:srgb)
+  end
+
+  it "encodes JPEG above the required PSNR threshold" do
+    decoded = Texel.load(Texel.encode(rgba, :jpg, quality: 100), channels: 3)
+    source = rgba.convert(channels: 3).data.unpack("C*")
+    target = decoded.data.unpack("C*")
+    mean_squared_error = source.zip(target).sum { |left, right| (left - right)**2 }.to_f / source.length
+    psnr = 10 * Math.log10((255**2) / mean_squared_error)
+
+    expect(psnr).to be > 40
+  end
+
+  it "round-trips linear HDR pixels" do
+    image = Texel::Image.new(
+      width: 2,
+      height: 1,
+      channels: 3,
+      dtype: :f32,
+      color_space: :linear,
+      data: [1.0, 0.5, 0.25, 4.0, 2.0, 1.0].pack("e*")
+    )
+
+    decoded = Texel.load(Texel.encode(image, :hdr))
+    expect(decoded.dtype).to eq(:f32)
+    expect(decoded.color_space).to eq(:linear)
+    decoded.data.unpack("e*").zip(image.data.unpack("e*")).each do |actual, expected|
+      expect(actual).to be_within(0.02).of(expected)
+    end
+  end
+
+  it "resizes u8, u16, and f32 constant images without changing their values" do
+    values = {
+      u8: [127].pack("C"),
+      u16: [32_768].pack("S<"),
+      f32: [0.5].pack("e")
+    }
+
+    values.each do |dtype, pixel|
+      image = Texel::Image.new(
+        width: 4,
+        height: 4,
+        channels: 1,
+        dtype: dtype,
+        color_space: :linear,
+        data: pixel * 16
+      )
+      resized = image.resize(3, 2)
+      tolerance = dtype == :f32 ? 1e-6 : 1
+      expect(resized.pixel(0, 0).first).to be_within(tolerance).of(image.pixel(0, 0).first)
+    end
+  end
+
+  it "wraps invalid native data in a decode error" do
+    corrupted = "\x89PNG\r\n\x1a\n".b + ("\0" * 32)
+
+    expect { Texel.load(corrupted) }.to raise_error(Texel::DecodeError, /PNG/)
+  end
+end

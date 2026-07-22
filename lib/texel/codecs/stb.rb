@@ -24,15 +24,17 @@ module Texel
           width, height, source_channels, sixteen_bit, hdr = metadata(bytes)
           target_channels = channels || source_channels
           target_dtype = dtype || default_dtype(sixteen_bit, hdr)
-          data = Native.decode(bytes, target_channels, target_dtype)
-          Image.new(
+          storage_dtype = target_dtype == :f32 && !hdr ? (sixteen_bit ? :u16 : :u8) : target_dtype
+          data = Native.decode(bytes, target_channels, storage_dtype)
+          image = Image.new(
             width: width,
             height: height,
             channels: target_channels,
-            dtype: target_dtype,
+            dtype: storage_dtype,
             color_space: hdr || format == :hdr ? :linear : :srgb,
             data: data
           )
+          image.convert(dtype: target_dtype)
         rescue Native::OperationError => e
           raise DecodeError, "could not decode #{format.to_s.upcase}: #{e.message}"
         end

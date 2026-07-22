@@ -107,6 +107,13 @@ RSpec.describe "stb native codec" do
     end
   end
 
+  it "supports every documented resize filter" do
+    %i[box triangle cubic mitchell lanczos].each do |filter|
+      resized = rgba.resize(5, 3, filter: filter)
+      expect([resized.width, resized.height, resized.channels]).to eq([5, 3, 4])
+    end
+  end
+
   it "wraps invalid native data in a decode error" do
     corrupted = "\x89PNG\r\n\x1a\n".b + ("\0" * 32)
 

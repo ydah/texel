@@ -1,5 +1,6 @@
 #include "shim.h"
 
+#include <math.h>
 #include <string.h>
 
 #define STBI_FAILURE_USERMSG
@@ -110,6 +111,32 @@ tx_pixel_layout(int channels, int premultiplied)
     }
 }
 
+static float
+tx_lanczos_kernel(float x, float scale, void *user_data)
+{
+    const float pi = 3.14159265358979323846f;
+    (void)scale;
+    (void)user_data;
+    if (x < 0.0f) {
+        x = -x;
+    }
+    if (x < 0.000001f) {
+        return 1.0f;
+    }
+    if (x >= 3.0f) {
+        return 0.0f;
+    }
+    return (sinf(pi * x) / (pi * x)) * (sinf((pi * x) / 3.0f) / ((pi * x) / 3.0f));
+}
+
+static float
+tx_lanczos_support(float scale, void *user_data)
+{
+    (void)scale;
+    (void)user_data;
+    return 3.0f;
+}
+
 int
 tx_resize(int dtype, int srgb, const void *source, int source_width, int source_height,
           void *destination, int width, int height, int channels, int filter, int edge,
@@ -124,6 +151,20 @@ tx_resize(int dtype, int srgb, const void *source, int source_width, int source_
         data_type = STBIR_TYPE_FLOAT;
     } else {
         return 0;
+    }
+
+    if (filter == STBIR_FILTER_OTHER) {
+        STBIR_RESIZE resize;
+        stbir_resize_init(&resize, source, source_width, source_height, 0,
+                          destination, width, height, 0,
+                          tx_pixel_layout(channels, premultiplied), data_type);
+        if (!stbir_set_edgemodes(&resize, (stbir_edge)edge, (stbir_edge)edge) ||
+            !stbir_set_filter_callbacks(&resize,
+                                        tx_lanczos_kernel, tx_lanczos_support,
+                                        tx_lanczos_kernel, tx_lanczos_support)) {
+            return 0;
+        }
+        return stbir_resize_extended(&resize);
     }
 
     return stbir_resize(source, source_width, source_height, 0,

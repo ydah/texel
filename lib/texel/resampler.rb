@@ -2,7 +2,7 @@
 
 module Texel
   module Resampler
-    FILTER_CODES = { box: 1, triangle: 2, cubic: 3, mitchell: 5, lanczos: 4 }.freeze
+    FILTER_CODES = { box: 1, triangle: 2, cubic: 3, mitchell: 5, lanczos: 7 }.freeze
     EDGE_CODES = { clamp: 0, reflect: 1, wrap: 2, zero: 3 }.freeze
 
     module_function

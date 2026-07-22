@@ -112,4 +112,12 @@ RSpec.describe Texel::WGPU do
     expect(device.descriptor[:usage]).to eq(%i[texture_binding copy_dst])
     expect(queue.writes.length).to eq(1)
   end
+
+  it "accepts design-style 32-bit float format aliases" do
+    source = image(channels: 1, dtype: :f32, color_space: :linear)
+    padded, bytes_per_row = described_class.pad_rows(source, format: :r32float)
+
+    expect(padded.byteslice(0, 4)).to eq(source.data)
+    expect(bytes_per_row).to eq(256)
+  end
 end

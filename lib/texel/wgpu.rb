@@ -13,7 +13,10 @@ module Texel
       rgba8unorm_srgb: :rgba8_unorm_srgb,
       r16float: :r16_float,
       rg16float: :rg16_float,
-      rgba16float: :rgba16_float
+      rgba16float: :rgba16_float,
+      r32float: :r32_float,
+      rg32float: :rg32_float,
+      rgba32float: :rgba32_float
     }.freeze
     FORMAT_INFO = {
       r8_unorm: { channels: 1, dtype: :u8, transfer: :u8 },
@@ -109,8 +112,8 @@ module Texel
       raise FormatError, "unsupported WebGPU texture format #{format.inspect}" unless info
       return info if image.channels == info.fetch(:channels) && image.dtype == info.fetch(:dtype)
 
-      raise FormatError,
-        "#{format} requires #{info.fetch(:dtype)}/#{info.fetch(:channels)}ch pixels, got #{image.dtype}/#{image.channels}ch"
+      expected = "#{info.fetch(:dtype)}/#{info.fetch(:channels)}ch"
+      raise FormatError, "#{format} requires #{expected} pixels, got #{image.dtype}/#{image.channels}ch"
     end
     private_class_method :validate_format!
 

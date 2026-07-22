@@ -34,6 +34,12 @@ RSpec.describe Texel do
     expect(described_class.info(encoded)).to eq(Texel::Info.new(width: 2, height: 1, channels: 4, format: :qoi))
   end
 
+  it "reuses immutable encoded input storage" do
+    encoded = described_class.encode(image, :qoi)
+
+    expect(Texel::SourceReader.read(encoded).bytes).to equal(encoded)
+  end
+
   it "writes encoded images to paths and IO objects" do
     Tempfile.create(["texel", ".qoi"]) do |file|
       expect(described_class.save(image, file.path)).to eq(file.path)

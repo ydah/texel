@@ -59,4 +59,13 @@ RSpec.describe Texel::Codecs::Qoi do
     expect { described_class.decode(described_class.encode(image).byteslice(0...-1)) }
       .to raise_error(Texel::DecodeError, /end marker/)
   end
+
+  it "rejects runs beyond the declared pixels and trailing data" do
+    oversized_run = "qoif".b + [1, 1].pack("N2") + [3, 0].pack("C2") +
+      "\xfd".b + described_class::END_MARKER
+
+    expect { described_class.decode(oversized_run) }.to raise_error(Texel::DecodeError, /run exceeds/)
+    expect { described_class.decode(described_class.encode(image) + "trailing".b) }
+      .to raise_error(Texel::DecodeError, /unexpected data/)
+  end
 end

@@ -24,7 +24,13 @@ module Texel
           width, height, source_channels, sixteen_bit, hdr = metadata(bytes)
           target_channels = channels || source_channels
           target_dtype = dtype || default_dtype(sixteen_bit, hdr)
-          storage_dtype = target_dtype == :f32 && !hdr ? (sixteen_bit ? :u16 : :u8) : target_dtype
+          storage_dtype = if hdr
+                            :f32
+                          elsif target_dtype == :f32
+                            sixteen_bit ? :u16 : :u8
+                          else
+                            target_dtype
+                          end
           data = Native.decode(bytes, target_channels, storage_dtype)
           image = Image.new(
             width: width,
@@ -68,7 +74,12 @@ module Texel
         end
 
         def prepare_for_encoding(image, format)
-          return image.convert(dtype: :f32) if format == :hdr
+          if format == :hdr
+            prepared = image.convert(dtype: :f32)
+            return prepared unless [2, 4].include?(prepared.channels)
+
+            return prepared.convert(channels: prepared.channels - 1)
+          end
           if image.dtype == :u16
             raise FormatError, "stb_image_write cannot encode 16-bit #{format.to_s.upcase}; convert to :u8 first"
           end

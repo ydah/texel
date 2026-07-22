@@ -32,7 +32,7 @@ module Texel
             channels: 4,
             dtype: :u8,
             color_space: color_space,
-            data: rgba.pack("C*")
+            data: rgba
           )
           image.convert(channels: channels || source_channels, dtype: dtype || :u8)
         rescue DecodeError
@@ -43,9 +43,10 @@ module Texel
 
         def encode(image, _format = :qoi, **)
           prepared = prepare_image(image)
-          header = MAGIC + [prepared.width, prepared.height].pack("N2") +
+          output = MAGIC + [prepared.width, prepared.height].pack("N2") +
             [prepared.channels, prepared.color_space == :linear ? 1 : 0].pack("C2")
-          header + encode_pixels(prepared) + END_MARKER
+          encode_pixels(prepared, output)
+          output << END_MARKER
         rescue EncodeError
           raise
         rescue StandardError => e
@@ -72,7 +73,7 @@ module Texel
         def decode_pixels(bytes, pixel_count)
           index = Array.new(INDEX_SIZE) { [0, 0, 0, 0] }
           pixel = [0, 0, 0, 255]
-          output = []
+          output = String.new(capacity: [pixel_count * 4, 1 << 20].min, encoding: Encoding::BINARY)
           offset = HEADER_SIZE
           run = 0
 
@@ -83,10 +84,12 @@ module Texel
               pixel, offset, run = decode_opcode(bytes, offset, pixel, index)
             end
             index[pixel_hash(pixel)] = pixel.dup
-            output.concat(pixel)
+            pixel.each { |component| output << component }
           end
+          raise DecodeError, "QOI run exceeds the declared pixel count" if run.positive?
+
           validate_trailer!(bytes, offset)
-          output
+          output.freeze
         end
 
         def decode_opcode(bytes, offset, previous, index)
@@ -143,6 +146,9 @@ module Texel
         def validate_trailer!(bytes, offset)
           trailer = bytes.byteslice(offset, END_MARKER.bytesize)
           raise DecodeError, "invalid or missing QOI end marker" unless trailer == END_MARKER
+          return if offset + END_MARKER.bytesize == bytes.bytesize
+
+          raise DecodeError, "unexpected data after QOI end marker"
         end
 
         def byte_at!(bytes, offset)
@@ -154,19 +160,19 @@ module Texel
           image.convert(channels: channels, dtype: :u8)
         end
 
-        def encode_pixels(image)
-          pixels = image.data.unpack("C*").each_slice(image.channels).map do |components|
-            image.channels == 3 ? [*components, 255] : components
-          end
+        def encode_pixels(image, output)
           index = Array.new(INDEX_SIZE) { [0, 0, 0, 0] }
           previous = [0, 0, 0, 255]
-          output = +"".b
           run = 0
+          pixel_count = image.width * image.height
 
-          pixels.each_with_index do |pixel, pixel_index|
+          pixel_count.times do |pixel_index|
+            offset = pixel_index * image.channels
+            pixel = image.channels.times.map { |channel| image.data.getbyte(offset + channel) }
+            pixel << 255 if image.channels == 3
             if pixel == previous
               run += 1
-              if run == 62 || pixel_index == pixels.length - 1
+              if run == 62 || pixel_index == pixel_count - 1
                 output << (0xc0 | (run - 1))
                 run = 0
               end
@@ -181,7 +187,6 @@ module Texel
             index[pixel_hash(pixel)] = pixel
             previous = pixel
           end
-          output
         end
 
         def encode_pixel(output, pixel, previous, index)

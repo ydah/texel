@@ -15,12 +15,16 @@ Its job is the path from encoded image bytes to tightly packed texture data.
 - No runtime gem or system image-library dependencies
 
 The stb headers are included in the gem. QOI remains usable when a compiler is
-unavailable by setting `TEXEL_DISABLE_NATIVE=1` while installing and running:
+unavailable by setting `TEXEL_DISABLE_NATIVE=1` while installing:
 
 ```sh
 TEXEL_DISABLE_NATIVE=1 gem install texel
-TEXEL_DISABLE_NATIVE=1 ruby your_qoi_program.rb
+ruby your_qoi_program.rb
 ```
+
+The environment variable is only required during installation. At runtime,
+Texel detects that the extension is absent and keeps the pure Ruby QOI codec
+available automatically.
 
 This source-gem fallback still requires the platform's `make` command because
 RubyGems invokes it for every declared extension. Precompiled platform gems do

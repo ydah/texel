@@ -287,6 +287,10 @@ tx_rb_encode(VALUE self, VALUE input, VALUE format_value, VALUE width_value, VAL
         free(buffer.data);
         rb_raise(rb_eRuntimeError, "image encode failed");
     }
+    if (buffer.length > LONG_MAX) {
+        free(buffer.data);
+        rb_raise(rb_eRuntimeError, "encoded image is too large");
+    }
     output = rb_str_new((const char *)buffer.data, (long)buffer.length);
     free(buffer.data);
     rb_enc_associate_index(output, rb_ascii8bit_encindex());

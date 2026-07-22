@@ -9,7 +9,7 @@ module Texel
     def read(source)
       return read_path(source) if path?(source)
       return read_io(source) if source.respond_to?(:read)
-      return Source.new(bytes: source.b.dup.freeze, extension: nil) if source.is_a?(String)
+      return Source.new(bytes: immutable_binary(source), extension: nil) if source.is_a?(String)
 
       raise FormatError, "source must be a file path, binary String, or readable IO"
     end
@@ -38,8 +38,15 @@ module Texel
       bytes = io.read
       raise FormatError, "IO#read must return a String" unless bytes.is_a?(String)
 
-      Source.new(bytes: bytes.b.dup.freeze, extension: io.respond_to?(:path) ? extension_for_path(io.path) : nil)
+      Source.new(bytes: immutable_binary(bytes), extension: io.respond_to?(:path) ? extension_for_path(io.path) : nil)
     end
     private_class_method :read_io
+
+    def immutable_binary(bytes)
+      return bytes if bytes.encoding == Encoding::BINARY && bytes.frozen?
+
+      bytes.dup.force_encoding(Encoding::BINARY).freeze
+    end
+    private_class_method :immutable_binary
   end
 end

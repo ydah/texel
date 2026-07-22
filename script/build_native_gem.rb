@@ -29,7 +29,9 @@ abort "could not load texel.gemspec" unless spec
 
 spec.platform = Gem::Platform.new(options[:platform])
 spec.extensions = []
+spec.required_ruby_version = Gem::Requirement.new(">= 3.2.0", "< 4.1")
 spec.metadata["texel_native_abis"] = abis.join(",")
+spec.files.reject! { |relative| relative.start_with?("ext/") }
 spec.files += native_files.values
 
 FileUtils.mkdir_p(output)

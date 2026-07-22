@@ -99,6 +99,12 @@ jobs:
         with:
           ruby-version: '4.0.0'
           bundler-cache: true
+      - name: Check release tag
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TEXEL_RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          ruby -Ilib -rtexel/version -e 'expected = "v#{Texel::VERSION}"; abort "expected tag #{expected}, got #{ENV.fetch("TEXEL_RELEASE_TAG")}" unless ENV.fetch("TEXEL_RELEASE_TAG") == expected'
       - name: Build source gem
         run: |
           mkdir -p pkg

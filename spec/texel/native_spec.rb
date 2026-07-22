@@ -121,6 +121,42 @@ RSpec.describe "stb native codec" do
     expect(decoded.data.unpack("e*")).to eq(image.data.unpack("e*"))
   end
 
+  it "drops HDR alpha without changing color channels" do
+    gray_alpha = Texel::Image.new(
+      width: 2,
+      height: 1,
+      channels: 2,
+      dtype: :f32,
+      color_space: :linear,
+      data: [0.5, 0.0, 1.0, 0.25].pack("e*")
+    )
+    rgba = Texel::Image.new(
+      width: 1,
+      height: 1,
+      channels: 4,
+      dtype: :f32,
+      color_space: :linear,
+      data: [1.0, 0.5, 0.25, 0.0].pack("e*")
+    )
+
+    expect(Texel.load(Texel.encode(gray_alpha, :hdr), channels: 1).data.unpack("e*")).to eq([0.5, 1.0])
+    expect(Texel.load(Texel.encode(rgba, :hdr), channels: 3).data.unpack("e*")).to eq([1.0, 0.5, 0.25])
+  end
+
+  it "quantizes requested integer HDR output from linear values" do
+    image = Texel::Image.new(
+      width: 4,
+      height: 1,
+      channels: 1,
+      dtype: :f32,
+      color_space: :linear,
+      data: [0.25, 0.5, 1.0, 2.0].pack("e*")
+    )
+
+    expect(Texel.load(Texel.encode(image, :hdr), channels: 1, dtype: :u8).data.bytes)
+      .to eq([64, 128, 255, 255])
+  end
+
   it "resizes u8, u16, and f32 constant images without changing their values" do
     values = {
       u8: [127].pack("C"),

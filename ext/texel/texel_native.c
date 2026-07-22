@@ -57,6 +57,12 @@ typedef struct {
     int result;
 } tx_resize_args;
 
+typedef struct {
+    const void *source;
+    uint16_t *destination;
+    size_t count;
+} tx_f16_args;
+
 static size_t
 tx_checked_image_size(int width, int height, int channels, size_t component_size)
 {
@@ -351,6 +357,50 @@ tx_rb_resize(VALUE self, VALUE input, VALUE source_width_value, VALUE source_hei
     return output;
 }
 
+static void *
+tx_f16_without_gvl(void *pointer)
+{
+    tx_f16_args *args = (tx_f16_args *)pointer;
+    tx_f32_to_f16(args->source, args->destination, args->count);
+    return NULL;
+}
+
+static VALUE
+tx_rb_pack_f16(VALUE self, VALUE input)
+{
+    tx_f16_args args;
+    long input_length;
+    size_t output_length;
+    void *destination;
+    VALUE output;
+    (void)self;
+
+    Check_Type(input, T_STRING);
+    input_length = RSTRING_LEN(input);
+    if (input_length % (long)sizeof(float) != 0) {
+        rb_raise(rb_eArgError, "f32 data length must be a multiple of 4");
+    }
+    args.source = RSTRING_PTR(input);
+    args.count = (size_t)input_length / sizeof(float);
+    output_length = args.count * sizeof(uint16_t);
+    destination = malloc(output_length == 0 ? 1 : output_length);
+    if (destination == NULL) {
+        rb_memerror();
+    }
+    args.destination = (uint16_t *)destination;
+
+    if (args.count >= TX_GVL_PIXEL_THRESHOLD) {
+        rb_thread_call_without_gvl(tx_f16_without_gvl, &args, NULL, NULL);
+    } else {
+        tx_f16_without_gvl(&args);
+    }
+    output = rb_str_new((const char *)destination, (long)output_length);
+    free(destination);
+    rb_enc_associate_index(output, rb_ascii8bit_encindex());
+    RB_GC_GUARD(input);
+    return output;
+}
+
 void
 Init_texel_native(void)
 {
@@ -360,4 +410,5 @@ Init_texel_native(void)
     rb_define_singleton_method(bridge, "decode", tx_rb_decode, 3);
     rb_define_singleton_method(bridge, "encode", tx_rb_encode, 7);
     rb_define_singleton_method(bridge, "resize", tx_rb_resize, 11);
+    rb_define_singleton_method(bridge, "pack_f16", tx_rb_pack_f16, 1);
 }

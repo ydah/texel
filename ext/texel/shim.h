@@ -1,6 +1,9 @@
 #ifndef TEXEL_SHIM_H
 #define TEXEL_SHIM_H
 
+#include <stddef.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -23,6 +26,7 @@ int tx_write(int format, tx_write_cb callback, void *user_data, int width, int h
 int tx_resize(int dtype, int srgb, const void *source, int source_width, int source_height,
               void *destination, int width, int height, int channels, int filter, int edge,
               int premultiplied);
+void tx_f32_to_f16(const void *source, uint16_t *destination, size_t count);
 
 #ifdef __cplusplus
 }

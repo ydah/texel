@@ -35,6 +35,10 @@ module Texel
         )
       end
 
+      def pack_f16(data)
+        call_bridge(:pack_f16, data)
+      end
+
       private
 
       def call_bridge(method, *)

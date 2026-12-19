@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prepare textures for the GPU | texel</title>
+  <meta name="description" content="Texture-oriented image decoding, conversion, resizing, and GPU upload helpers for Ruby.">
+  <link rel="icon" href="./gem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Project">
+    <a class="brand" href="./"><img src="./gem.svg" width="36" height="36" alt="">texel</a>
+    <a href="./reference/">Reference Guide</a><a href="https://github.com/ydah/texel">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main>
+  <div class="intro">
+    <h1>Prepare textures for the GPU</h1>
+    <p>Texture-oriented image decoding, conversion, resizing, and GPU upload helpers for Ruby.</p>
+    <div class="actions">
+      <a class="primary" href="#start">Get started <span aria-hidden="true">→</span></a>
+      <a href="./reference/">Reference Guide</a>
+    </div>
+  </div>
+  <div class="start" id="start">
+    <section>
+      <h2>Quick start</h2>
+      <p>Install from RubyGems with Ruby ≥ 3.2.0.</p>
+      <pre><code>gem install texel</code></pre>
+      <a href="https://github.com/ydah/texel#requirements">Requirements on GitHub</a>
+      <a href="https://rubygems.org/gems/texel">Releases on RubyGems</a>
+    </section>
+    <section class="example">
+      <h2>Example <small>Ruby</small></h2>
+      <pre tabindex="0"><code>require "texel"
+
+image = Texel.load("albedo.png")
+rgba = Texel.load("albedo.jpg", channels: 4)
+floats = Texel.load(File.binread("albedo.png"), dtype: :f32)
+normal = Texel.load("normal.png", color_space: :linear)
+
+metadata = Texel.info("albedo.png")
+# =&gt; #&lt;data Texel::Info width=... height=... channels=... format=:png&gt;
+
+Texel.save(rgba, "output.png")
+Texel.save(rgba, "output.jpg", quality: 90)
+encoded = Texel.encode(rgba, :qoi)</code></pre>
+      <a href="https://github.com/ydah/texel#loading-and-saving">View example on main <span aria-hidden="true">↗</span></a>
+    </section>
+  </div>
+</main>
+<footer>
+  <a href="https://rubygems.org/gems/texel">RubyGems</a>
+  <a href="https://github.com/ydah/texel#readme">README</a>
+  <a href="https://github.com/ydah/texel/issues">Issues</a>
+</footer>
+</body>
+</html>

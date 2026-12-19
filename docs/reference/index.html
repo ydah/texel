@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reference Guide | texel</title>
+  <meta name="description" content="Texture-oriented image decoding, conversion, resizing, and GPU upload helpers for Ruby.">
+  <link rel="icon" href="../gem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Project">
+    <a class="brand" href="../"><img src="../gem.svg" width="36" height="36" alt="">texel</a>
+    <a href="https://github.com/ydah/texel">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main class="manual">
+  <aside><details open><summary>On this page</summary>
+<a href="#requirements">Requirements</a>
+<a href="#loading-and-saving">Loading and saving</a>
+<a href="#image-data">Image data</a>
+<a href="#webgpu-upload">WebGPU upload</a>
+<a href="#opengl-upload-metadata">OpenGL upload metadata</a>
+<a href="#errors">Errors</a>
+</details></aside>
+  <article>
+    <h1>Reference Guide</h1>
+    <p>Examples and options from the <a href="https://github.com/ydah/texel#readme">texel README on main</a>. Check the <a href="https://rubygems.org/gems/texel">published version</a> for release availability.</p>
+<h2 id="requirements">Requirements</h2>
+<ul>
+<li>Ruby 3.2 or newer</li>
+<li>A C99 compiler when installing the source gem</li>
+<li>No runtime gem or system image-library dependencies</li>
+</ul>
+<p>The stb headers are included in the gem. QOI remains usable when a compiler is
+unavailable by setting <code>TEXEL_DISABLE_NATIVE=1</code> while installing:</p>
+<pre><code class="language-sh">TEXEL_DISABLE_NATIVE=1 gem install texel
+ruby your_qoi_program.rb
+</code></pre>
+<p>The environment variable is only required during installation. At runtime,
+Texel detects that the extension is absent and keeps the pure Ruby QOI codec
+available automatically.</p>
+<p>This source-gem fallback still requires the platform's <code>make</code> command because
+RubyGems invokes it for every declared extension. Precompiled platform gems do
+not require a compiler or <code>make</code>.</p>
+<h2 id="loading-and-saving">Loading and saving</h2>
+<p>Texel accepts a path, a readable IO, or an encoded binary String. The format is
+detected from magic bytes, with the file extension used for TGA as a fallback.</p>
+<pre><code class="language-ruby">require &quot;texel&quot;
+
+image = Texel.load(&quot;albedo.png&quot;)
+rgba = Texel.load(&quot;albedo.jpg&quot;, channels: 4)
+floats = Texel.load(File.binread(&quot;albedo.png&quot;), dtype: :f32)
+normal = Texel.load(&quot;normal.png&quot;, color_space: :linear)
+
+metadata = Texel.info(&quot;albedo.png&quot;)
+# =&gt; #&lt;data Texel::Info width=... height=... channels=... format=:png&gt;
+
+Texel.save(rgba, &quot;output.png&quot;)
+Texel.save(rgba, &quot;output.jpg&quot;, quality: 90)
+encoded = Texel.encode(rgba, :qoi)
+</code></pre>
+<p><code>Texel.load_all(paths, threads: 4)</code> decodes a collection concurrently while
+preserving input order. Native decode and resize operations of at least one
+megapixel release the GVL.</p>
+<h3>Formats</h3>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th style="text-align:right">Decode</th>
+<th style="text-align:right">Encode</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PNG</td>
+<td style="text-align:right">yes</td>
+<td style="text-align:right">yes</td>
+<td>u8 and u16 decode</td>
+</tr>
+<tr>
+<td>JPEG</td>
+<td style="text-align:right">yes</td>
+<td style="text-align:right">yes</td>
+<td><code>quality:</code> controls encoding</td>
+</tr>
+<tr>
+<td>BMP</td>
+<td style="text-align:right">yes</td>
+<td style="text-align:right">yes</td>
+<td>lossless</td>
+</tr>
+<tr>
+<td>TGA</td>
+<td style="text-align:right">yes</td>
+<td style="text-align:right">yes</td>
+<td>lossless</td>
+</tr>
+<tr>
+<td>GIF</td>
+<td style="text-align:right">yes</td>
+<td style="text-align:right">no</td>
+<td>first frame only</td>
+</tr>
+<tr>
+<td>PSD</td>
+<td style="text-align:right">yes</td>
+<td style="text-align:right">no</td>
+<td>composite image</td>
+</tr>
+<tr>
+<td>HDR/RGBE</td>
+<td style="text-align:right">yes</td>
+<td style="text-align:right">yes</td>
+<td>defaults to f32/linear</td>
+</tr>
+<tr>
+<td>QOI</td>
+<td style="text-align:right">yes</td>
+<td style="text-align:right">yes</td>
+<td>pure Ruby</td>
+</tr>
+</tbody>
+</table>
+<p>KTX2, EXR, and WebP signatures are recognized. Until their extension gems are
+loaded, Texel raises <code>Texel::MissingCodecError</code> with the required gem name.</p>
+<h2 id="image-data">Image data</h2>
+<p><code>Texel::Image</code> stores frozen, tightly packed, top-left-origin pixel data:</p>
+<pre><code class="language-ruby">image.width          # Integer
+image.height         # Integer
+image.channels       # 1..4
+image.dtype          # :u8, :u16, or :f32
+image.color_space    # :srgb, :linear, or :unknown
+image.data           # frozen ASCII-8BIT String
+image.row_bytes
+image.pixel(0, 0)    # debug-oriented Array access
+</code></pre>
+<p>Frozen binary input is adopted directly; mutable input is copied once to keep
+the container immutable. Native resize and f32-to-f16 conversion write into
+Ruby-owned buffers directly. stb decode and encode require one ownership copy
+because stb allocates their result buffers itself.</p>
+<p>Construct images directly with packed data when needed:</p>
+<pre><code class="language-ruby">image = Texel::Image.new(
+  width: 1,
+  height: 1,
+  channels: 4,
+  dtype: :f32,
+  color_space: :linear,
+  data: [1.0, 0.5, 0.25, 1.0].pack(&quot;e*&quot;)
+)
+</code></pre>
+<p>The constructor checks dimensions, tags, and the exact data size. Transforming
+methods return new images:</p>
+<pre><code class="language-ruby">image.flip_y
+image.convert(channels: 4, dtype: :f32)
+image.resize(512, 512, filter: :mitchell)
+image.resize_to_fit(1024)
+image.to_linear
+image.to_srgb
+image.premultiply
+image.unpremultiply
+image.mipmaps
+</code></pre>
+<p>Resize filters are <code>:box</code>, <code>:triangle</code>, <code>:cubic</code>, <code>:mitchell</code>, and <code>:lanczos</code>.
+sRGB mipmaps are resized in linear space by default; use <code>mipmaps(fast: true)</code>
+to resize encoded sRGB values directly.</p>
+<h2 id="webgpu-upload">WebGPU upload</h2>
+<p>The optional helper targets the keyword API used by <code>webgpu-ruby</code> and handles
+format inference, mip generation, f32-to-f16 conversion, and 256-byte row
+alignment:</p>
+<pre><code class="language-ruby">require &quot;texel/wgpu&quot;
+
+texture = Texel::WGPU.upload(
+  image,
+  device: device,
+  queue: queue,
+  label: &quot;albedo&quot;
+)
+</code></pre>
+<p>Supported inferred layouts are u8 R/RG/RGBA and f32 R/RG/RGBA. WebGPU has no
+three-channel texture format, so RGB input raises <code>Texel::FormatError</code>; convert
+it explicitly with <code>image.convert(channels: 4)</code>. <code>Texel::WGPU.pad_rows</code> is also
+available when only transfer-buffer preparation is needed.</p>
+<h2 id="opengl-upload-metadata">OpenGL upload metadata</h2>
+<p><code>texel/gl</code> returns the internal format, external format, and component type
+without loading an OpenGL binding:</p>
+<pre><code class="language-ruby">require &quot;texel/gl&quot;
+
+Texel::GL.format(image)
+# =&gt; #&lt;data Texel::GL::Format
+#      internal_format=:srgb8_alpha8 format=:rgba type=:unsigned_byte&gt;
+</code></pre>
+<h2 id="errors">Errors</h2>
+<p>All library errors inherit from <code>Texel::Error</code>:</p>
+<ul>
+<li><code>Texel::DecodeError</code></li>
+<li><code>Texel::EncodeError</code></li>
+<li><code>Texel::FormatError</code></li>
+<li><code>Texel::MissingCodecError</code></li>
+</ul>
+  </article>
+</main>
+<footer>
+  <a href="https://rubygems.org/gems/texel">RubyGems</a>
+  <a href="https://github.com/ydah/texel#readme">README</a>
+  <a href="https://github.com/ydah/texel/issues">Issues</a>
+</footer>
+</body>
+</html>

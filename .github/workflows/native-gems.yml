@@ -41,7 +41,7 @@ jobs:
         run: bundle exec rake
       - name: Stage native extension
         run: ruby script/stage_native_extension.rb native
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-${{ matrix.target.platform }}-${{ matrix.ruby }}
           path: native
@@ -82,7 +82,7 @@ jobs:
         run: ruby script/build_native_gem.rb --platform ${{ matrix.platform }} --native-dir native --output pkg
       - name: Verify platform gem
         run: ruby script/verify_gem.rb pkg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gem-${{ matrix.platform }}
           path: pkg/*.gem
@@ -112,7 +112,7 @@ jobs:
           mv texel-*.gem pkg/
       - name: Verify source gem
         run: ruby script/verify_gem.rb pkg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gem-ruby
           path: pkg/*.gem
@@ -131,7 +131,7 @@ jobs:
       - name: Check artifact set
         run: |
           ruby -e 'gems = Dir["pkg/*.gem"]; abort "expected 6 gems, found #{gems.length}" unless gems.length == 6'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: texel-gems
           path: pkg/*.gem
